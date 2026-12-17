@@ -91,15 +91,25 @@ class DesktopLanServer {
       response.statusCode = range.partial
           ? HttpStatus.partialContent
           : HttpStatus.ok;
+      final zlibLevel = _parseZlibLevel(request);
+      final useGzip = _prefersGzip(request);
+      final compressEnabled = zlibLevel != null && zlibLevel > 0;
       response.headers
         ..contentType = ContentType.binary
-        ..contentLength = contentLength
         ..set(HttpHeaders.acceptRangesHeader, 'bytes')
         ..set(
           'content-disposition',
           "attachment; filename*=UTF-8''${Uri.encodeComponent(file.name)}",
         )
         ..set(HttpHeaders.cacheControlHeader, 'no-store');
+      if (compressEnabled) {
+        response.headers.set(
+          HttpHeaders.contentEncodingHeader,
+          useGzip ? 'gzip' : 'deflate',
+        );
+      } else {
+        response.headers.contentLength = contentLength;
+      }
       if (range.partial) {
         response.headers.set(
           HttpHeaders.contentRangeHeader,
@@ -142,7 +152,10 @@ class DesktopLanServer {
             }
             return chunk;
           });
-      await response.addStream(stream);
+      final Stream<List<int>> outgoing = compressEnabled
+          ? stream.transform(ZLibCodec(level: zlibLevel, gzip: useGzip).encoder)
+          : stream;
+      await response.addStream(outgoing);
       await response.close();
       onEvent?.call(
         HostEvent(
@@ -224,4 +237,26 @@ String _encodePath(String decodedPath) {
       .split('/')
       .map((part) => Uri.encodeComponent(part))
       .join('/');
+}
+
+int? _parseZlibLevel(HttpRequest request) {
+  final raw =
+      request.uri.queryParameters['zlevel'] ??
+      request.uri.queryParameters['zlibLevel'] ??
+      request.headers.value('x-zlib-level');
+  if (raw != null && raw.trim().isNotEmpty) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed != null) return parsed.clamp(0, 9);
+  }
+  final flag = request.uri.queryParameters['zlib'];
+  if (flag == '1' || flag?.toLowerCase() == 'true') return 6;
+  return null;
+}
+
+bool _prefersGzip(HttpRequest request) {
+  final ae = (request.headers.value(HttpHeaders.acceptEncodingHeader) ?? '')
+      .toLowerCase();
+  if (ae.contains('gzip')) return true;
+  if (ae.contains('deflate')) return false;
+  return true;
 }

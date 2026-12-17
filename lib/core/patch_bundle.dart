@@ -20,12 +20,23 @@ const _patchCompressionMinSavings = 32;
 enum PatchCodec { raw, zlib }
 
 class PatchBuildOptions {
-  const PatchBuildOptions({this.titleRootPaths = false, this.zlib = false});
+  const PatchBuildOptions({
+    this.titleRootPaths = false,
+    this.zlib = false,
+    this.zlibLevel = 6,
+  });
 
-  static const latest = PatchBuildOptions(titleRootPaths: true, zlib: true);
+  static const latest = PatchBuildOptions(
+    titleRootPaths: true,
+    zlib: true,
+    zlibLevel: 6,
+  );
 
   final bool titleRootPaths;
   final bool zlib;
+  final int zlibLevel;
+
+  int get effectiveZlibLevel => zlibLevel.clamp(1, 9);
 }
 
 class PatchInput {
@@ -342,7 +353,7 @@ class PatchBundleBuilder {
             await compressedScratch.delete();
           }
           final compressedOutput = compressedScratch.openWrite();
-          final encoder = ZLibCodec(level: 6).encoder
+          final encoder = ZLibCodec(level: options.effectiveZlibLevel).encoder
               .startChunkedConversion(compressedOutput);
           try {
             await for (final chunk in sourceFile.openRead()) {
