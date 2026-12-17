@@ -103,10 +103,12 @@ class DesktopLanServer {
         )
         ..set(HttpHeaders.cacheControlHeader, 'no-store');
       if (compressEnabled) {
-        response.headers.set(
-          HttpHeaders.contentEncodingHeader,
-          useGzip ? 'gzip' : 'deflate',
-        );
+        response.headers
+          ..set(
+            HttpHeaders.contentEncodingHeader,
+            useGzip ? 'gzip' : 'deflate',
+          )
+          ..set('x-raw-content-length', contentLength.toString());
       } else {
         response.headers.contentLength = contentLength;
       }
